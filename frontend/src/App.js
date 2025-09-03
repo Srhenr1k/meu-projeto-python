@@ -709,6 +709,7 @@ function App() {
           <Route path="/historico/:secretario" element={<HistoricoSecretario />} />
         </Routes>
       </BrowserRouter>
+      <Toaster position="top-right" />
     </div>
   );
 }
