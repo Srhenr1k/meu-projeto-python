@@ -50,8 +50,8 @@ class FormularioCreate(BaseModel):
     dificuldades: str
     observacoes: str
     foto_base64: Optional[str] = None
-    semana: int
-    ano: int
+    semana: Optional[int] = None
+    ano: Optional[int] = None
 
 class Formulario(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
