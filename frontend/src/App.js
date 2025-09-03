@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { Badge } from "./components/ui/badge";
 import { Separator } from "./components/ui/separator";
 import { Calendar, FileSpreadsheet, User, Users, CheckCircle, XCircle, Download, Upload } from "lucide-react";
-import { toast } from "sonner";
+import { toast, Toaster } from "sonner";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
