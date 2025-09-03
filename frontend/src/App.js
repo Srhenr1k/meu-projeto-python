@@ -453,6 +453,8 @@ const FormularioCelula = () => {
 // Dashboard do Supervisor
 const DashboardSupervisor = () => {
   const [formularios, setFormularios] = useState([]);
+  const [formulariosAgrupados, setFormulariosAgrupados] = useState({});
+  const [semanaAtiva, setSemanaAtiva] = useState("");
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
@@ -460,7 +462,38 @@ const DashboardSupervisor = () => {
     const fetchFormularios = async () => {
       try {
         const response = await axios.get(`${API}/formularios`);
-        setFormularios(response.data);
+        const forms = response.data;
+        setFormularios(forms);
+        
+        // Agrupar formulários por semana/ano
+        const agrupados = {};
+        forms.forEach(form => {
+          const chave = `${form.ano}-S${form.semana.toString().padStart(2, '0')}`;
+          if (!agrupados[chave]) {
+            agrupados[chave] = [];
+          }
+          agrupados[chave].push(form);
+        });
+        
+        // Ordenar as chaves por ano e semana (mais recente primeiro)
+        const chavesOrdenadas = Object.keys(agrupados).sort((a, b) => {
+          const [anoA, semanaA] = a.split('-S');
+          const [anoB, semanaB] = b.split('-S');
+          if (anoA !== anoB) return parseInt(anoB) - parseInt(anoA);
+          return parseInt(semanaB) - parseInt(semanaA);
+        });
+        
+        const agrupadosOrdenados = {};
+        chavesOrdenadas.forEach(chave => {
+          agrupadosOrdenados[chave] = agrupados[chave];
+        });
+        
+        setFormulariosAgrupados(agrupadosOrdenados);
+        
+        // Definir a primeira semana como ativa
+        if (chavesOrdenadas.length > 0) {
+          setSemanaAtiva(chavesOrdenadas[0]);
+        }
       } catch (error) {
         toast.error("Erro ao carregar formulários");
       } finally {
@@ -490,6 +523,56 @@ const DashboardSupervisor = () => {
     }
   };
 
+  const exportarSemanaCsv = (semana) => {
+    const formsData = formulariosAgrupados[semana] || [];
+    if (formsData.length === 0) {
+      toast.error("Não há dados para exportar nesta semana");
+      return;
+    }
+
+    // Criar CSV manualmente
+    const headers = [
+      "ID", "Nome da Célula", "Setor", "Líder de Célula", "Data", 
+      "Líder em Treinamento", "Secretário", "Membros Presentes", 
+      "Membros Faltantes", "Visitantes", "Resumo", "Dificuldades", 
+      "Observações", "Semana", "Ano"
+    ];
+    
+    let csvContent = headers.join(",") + "\n";
+    
+    formsData.forEach(form => {
+      const row = [
+        form.id,
+        `"${form.nome_celula}"`,
+        `"${form.setor}"`,
+        `"${form.lider_celula}"`,
+        form.data,
+        `"${form.lider_treinamento}"`,
+        form.secretario,
+        form.membros_presentes,
+        form.membros_faltantes,
+        form.visitantes,
+        `"${form.resumo}"`,
+        `"${form.dificuldades}"`,
+        `"${form.observacoes}"`,
+        form.semana,
+        form.ano
+      ];
+      csvContent += row.join(",") + "\n";
+    });
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `formularios_${semana}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    
+    toast.success(`Arquivo da ${semana} exportado com sucesso!`);
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-teal-50 flex items-center justify-center">
@@ -501,18 +584,21 @@ const DashboardSupervisor = () => {
     );
   }
 
+  const semanas = Object.keys(formulariosAgrupados);
+  const formulariosAtivos = formulariosAgrupados[semanaAtiva] || [];
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-teal-50 py-8">
       <div className="container mx-auto px-4">
         <div className="flex justify-between items-center mb-8">
           <div>
             <h1 className="text-3xl font-bold text-gray-800">Dashboard do Supervisor</h1>
-            <p className="text-gray-600">Visualize todos os relatórios enviados</p>
+            <p className="text-gray-600">Relatórios organizados por semana</p>
           </div>
           <div className="flex gap-4">
             <Button onClick={exportarCSV} className="bg-emerald-600 hover:bg-emerald-700">
               <Download className="w-4 h-4 mr-2" />
-              Exportar CSV
+              Exportar Tudo (CSV)
             </Button>
             <Button variant="outline" onClick={() => navigate('/')}>
               Voltar ao Início
@@ -520,55 +606,139 @@ const DashboardSupervisor = () => {
           </div>
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <FileSpreadsheet className="w-5 h-5" />
-              Relatórios ({formularios.length})
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Secretário</TableHead>
-                    <TableHead>Célula</TableHead>
-                    <TableHead>Setor</TableHead>
-                    <TableHead>Data</TableHead>
-                    <TableHead>Semana</TableHead>
-                    <TableHead>Líder</TableHead>
-                    <TableHead>Membros</TableHead>
-                    <TableHead>Visitantes</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {formularios.map((form) => (
-                    <TableRow key={form.id}>
-                      <TableCell>
-                        <Badge variant="outline">{form.secretario}</Badge>
-                      </TableCell>
-                      <TableCell className="font-medium">{form.nome_celula}</TableCell>
-                      <TableCell>{form.setor}</TableCell>
-                      <TableCell>{form.data}</TableCell>
-                      <TableCell>
-                        <Badge>S{form.semana}/{form.ano}</Badge>
-                      </TableCell>
-                      <TableCell>{form.lider_celula}</TableCell>
-                      <TableCell>{form.membros_presentes}</TableCell>
-                      <TableCell>{form.visitantes}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-            {formularios.length === 0 && (
-              <div className="text-center py-8 text-gray-500">
-                Nenhum formulário encontrado
+        {semanas.length === 0 ? (
+          <Card>
+            <CardContent className="text-center py-12">
+              <FileSpreadsheet className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+              <h3 className="text-xl font-medium text-gray-600 mb-2">Nenhum formulário encontrado</h3>
+              <p className="text-gray-500">Os relatórios aparecerão aqui quando forem enviados.</p>
+            </CardContent>
+          </Card>
+        ) : (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Calendar className="w-5 h-5" />
+                Relatórios por Semana ({formularios.length} total)
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {/* Navegação por semanas */}
+              <div className="flex flex-wrap gap-2 mb-6 p-4 bg-gray-50 rounded-lg">
+                {semanas.map((semana) => {
+                  const [ano, semanaNum] = semana.split('-S');
+                  const qtdForms = formulariosAgrupados[semana].length;
+                  return (
+                    <Button
+                      key={semana}
+                      variant={semanaAtiva === semana ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setSemanaAtiva(semana)}
+                      className={`${
+                        semanaAtiva === semana 
+                          ? "bg-emerald-600 hover:bg-emerald-700" 
+                          : "hover:bg-emerald-50"
+                      }`}
+                    >
+                      Semana {semanaNum}/{ano}
+                      <Badge variant="secondary" className="ml-2">
+                        {qtdForms}
+                      </Badge>
+                    </Button>
+                  );
+                })}
               </div>
-            )}
-          </CardContent>
-        </Card>
+
+              {/* Cabeçalho da semana ativa */}
+              {semanaAtiva && (
+                <div className="flex justify-between items-center mb-4 p-4 bg-emerald-50 rounded-lg">
+                  <div>
+                    <h3 className="text-lg font-semibold text-emerald-800">
+                      {semanaAtiva.replace('-S', ' - Semana ')}
+                    </h3>
+                    <p className="text-emerald-600">
+                      {formulariosAtivos.length} formulário(s) enviado(s)
+                    </p>
+                  </div>
+                  <Button 
+                    onClick={() => exportarSemanaCsv(semanaAtiva)}
+                    size="sm"
+                    className="bg-emerald-600 hover:bg-emerald-700"
+                  >
+                    <Download className="w-4 h-4 mr-2" />
+                    Exportar Semana
+                  </Button>
+                </div>
+              )}
+
+              {/* Tabela dos formulários */}
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Secretário</TableHead>
+                      <TableHead>Célula</TableHead>
+                      <TableHead>Setor</TableHead>
+                      <TableHead>Data</TableHead>
+                      <TableHead>Líder</TableHead>
+                      <TableHead>Membros Presentes</TableHead>
+                      <TableHead>Visitantes</TableHead>
+                      <TableHead>Ações</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {formulariosAtivos.map((form) => (
+                      <TableRow key={form.id} className="hover:bg-emerald-50">
+                        <TableCell>
+                          <Badge variant="outline" className="bg-white">
+                            {form.secretario}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="font-medium">{form.nome_celula}</TableCell>
+                        <TableCell>{form.setor}</TableCell>
+                        <TableCell>{form.data}</TableCell>
+                        <TableCell>{form.lider_celula}</TableCell>
+                        <TableCell className="text-center">
+                          <Badge variant="secondary">{form.membros_presentes}</Badge>
+                        </TableCell>
+                        <TableCell className="text-center">
+                          <Badge variant="secondary">{form.visitantes}</Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Button 
+                            variant="ghost" 
+                            size="sm"
+                            onClick={() => {
+                              const detalhes = `
+RESUMO: ${form.resumo}
+
+DIFICULDADES: ${form.dificuldades}
+
+OBSERVAÇÕES: ${form.observacoes}
+
+LÍDER EM TREINAMENTO: ${form.lider_treinamento}
+MEMBROS FALTANTES: ${form.membros_faltantes}
+                              `.trim();
+                              alert(detalhes);
+                            }}
+                          >
+                            Ver Detalhes
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+
+              {formulariosAtivos.length === 0 && semanaAtiva && (
+                <div className="text-center py-8 text-gray-500">
+                  Nenhum formulário encontrado para esta semana
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
       </div>
     </div>
   );
